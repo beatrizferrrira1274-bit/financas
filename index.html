@@ -290,7 +290,7 @@ dialog::backdrop{background:rgba(30,20,50,.45)}
     </div>
   </section>
 
-  <section id="devSec">
+    <section id="receberSec">     <div class="sec-head"><h2>Quem está me devendo</h2><span class="muted num" id="recTot"></span></div>     <div class="two">       <div class="panel" style="display:flex;flex-direction:column;gap:12px">         <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">           <label>Quem deve<input id="recP" list="recPl" placeholder="Ex.: Ana"></label>           <label>Valor<input id="recV" inputmode="decimal" placeholder="0,00"></label>         </div>         <datalist id="recPl"></datalist>         <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">           <label>Descrição / motivo<input id="recD" placeholder="Ex.: reembolso"></label>           <label>Data prevista de pagamento<input id="recData" type="date"></label>         </div>         <p class="note" style="margin:0">Cada pessoa só aparece no mês em que vai pagar.</p>         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn" id="recAdd">Anotar quem deve</button><span class="muted" id="recMsg" style="font-size:.85rem"></span></div>       </div>       <div class="panel"><div class="list" id="recList"></div></div>     </div>   </section>    <section id="devSec">
     <div class="sec-head"><h2>Pago por outras pessoas</h2><span class="muted" style="font-size:.85rem">Troque para "Eu" para tirar daqui</span></div>
     <div class="panel"><div class="list" id="devList"></div></div>
   </section>
@@ -445,7 +445,7 @@ const DEFAULT_CONFIG = {
   ],
   recorr:[],
   fixas:[],
-  terceiros:[],
+  terceiros:[],  aReceber:[],
   quinzenas:[{dia:5,previsto:0,conta:"conta"},{dia:20,previsto:0,conta:"conta"}],
   recebido:{}
 };
@@ -1064,7 +1064,7 @@ function render(){
     if(l.movId){ pessoas().forEach(t=>{ t.movs=t.movs.filter(m=>m.id!==l.movId); }); saved=true; await store.saveConfig(); } await store.del(l.id); render(); });
 
   /* o que eu devo */
-  renderDividas();
+  renderDividas();    /* quem está me devendo: janela separada, filtrada pelo mês do pagamento */   renderReceber();
 
   /* importar */
   const done=new Set([...lanc.map(l=>l.key).filter(Boolean),...(config.dismissed||[])]), sug=SUGERIDOS.filter(x=>!done.has(x.key));
@@ -1233,7 +1233,7 @@ $("dvAdd").onclick=async()=>{ const pessoa=$("dvP").value.trim(), v=parse($("dvV
   $("dvMsg").textContent=`Anotado: você deve ${brl(v)} para ${pessoa}`; ["dvP","dvV","dvD","dvAte"].forEach(i=>$(i).value="");
   saved=true; render(); await store.saveConfig(); };
 
-/* ---------- cópia dos dados ---------- */
+/* ---------- quem está me devendo ---------- */ /* Janela separada de "O que eu devo". Cada recebível fica em config.aReceber e só é exibido no mês/ano da data prevista de pagamento. Marcar como recebido muda apenas o status: não cria entrada nem altera saldos. */ function renderReceber(){   const todos=Array.isArray(config.aReceber)?config.aReceber:[];   const nomes=[...new Set([...pessoas().map(t=>t.nome),...todos.map(x=>x.pessoa).filter(Boolean)])];   $("recPl").innerHTML=nomes.map(nome=>`<option value="${esc(nome)}">`).join("");   const doMes=todos.filter(x=>(x.dataPagamento||"").slice(0,7)===mes).sort((a,b)=>(a.dataPagamento||"").localeCompare(b.dataPagamento||"")||String(a.pessoa||"").localeCompare(String(b.pessoa||""),"pt-BR"));   const total=doMes.filter(x=>!x.recebido).reduce((t,x)=>t+(+x.valor||0),0);   $("recTot").textContent="Total do mês: "+brl(total);   const hoje=hojeStr();   $("recList").innerHTML=doMes.length?doMes.map(x=>{ const data=x.dataPagamento||"", dataTxt=data?`${data.slice(8,10)}/${data.slice(5,7)}/${data.slice(0,4)}`:"sem data"; const atrasado=!x.recebido&&data&&data<hoje; return `<div class="item" style="grid-template-columns:minmax(0,1fr) auto auto;row-gap:8px;${x.recebido?"opacity:.72":""}"> <div class="t"><div style="${x.recebido?"text-decoration:line-through":""}">${esc(x.pessoa||"")}${x.desc?" · "+esc(x.desc):""}</div> <div>${x.recebido?"Recebido":"Vai pagar em "+dataTxt}${atrasado?' · <span class="pill low" style="padding:1px 7px">atrasado</span>':""}</div> <div style="margin-top:5px"><button type="button" class="pill ${x.recebido?"ok":"low"}" style="border:0;padding:3px 9px;cursor:pointer" data-recok="${esc(x.id)}">${x.recebido?"Recebido · desfazer":"Marcar como recebido"}</button></div></div> <div class="num ${x.recebido?"pos":""}" style="font-weight:700">${brl(+x.valor||0)}</div> ${delAsk==="receber:"+x.id?`<div class="conf"><button type="button" class="yes" data-recdel="${esc(x.id)}">Apagar</button><button type="button" class="no" data-recno="1">Não</button></div>`:`<button class="del" data-recask="${esc(x.id)}" aria-label="Apagar recebível">×</button>`} </div>`; }).join("") :'<div class="empty">Ninguém vai te pagar neste mês.</div>';   document.querySelectorAll("[data-recok]").forEach(b=>b.onclick=async()=>{ const x=(config.aReceber||[]).find(r=>r.id===b.dataset.recok); if(!x) return; x.recebido=!x.recebido; x.recebidoEm=x.recebido?hojeStr():""; saved=true; render(); await store.saveConfig(); });   document.querySelectorAll("[data-recask]").forEach(b=>b.onclick=()=>{ delAsk="receber:"+b.dataset.recask; render(); });   document.querySelectorAll("[data-recno]").forEach(b=>b.onclick=()=>{ delAsk=null; render(); });   document.querySelectorAll("[data-recdel]").forEach(b=>b.onclick=async()=>{ config.aReceber=(config.aReceber||[]).filter(r=>r.id!==b.dataset.recdel); delAsk=null; saved=true; render(); await store.saveConfig(); }); } $("recAdd").onclick=async()=>{ const pessoa=$("recP").value.trim(), valor=parse($("recV").value), desc=$("recD").value.trim(), dataPagamento=$("recData").value; if(!pessoa||!valor||!/^\d{4}-\d{2}-\d{2}$/.test(dataPagamento)){ $("recMsg").textContent="Coloque quem deve, o valor e a data prevista de pagamento."; return; } config.aReceber=[...(Array.isArray(config.aReceber)?config.aReceber:[]),{ id:"r"+Date.now()+Math.random().toString(36).slice(2,6),pessoa,valor,desc,dataPagamento, recebido:false,recebidoEm:"",criada:hojeStr()}]; ["recP","recV","recD","recData"].forEach(i=>$(i).value=""); $("recMsg").textContent=`Anotado: ${pessoa} te deve ${brl(valor)} para ${nomeMesDe(dataPagamento.slice(0,7))}.`; saved=true; render(); await store.saveConfig(); $("recMsg").textContent=`Anotado: ${pessoa} te deve ${brl(valor)} para ${nomeMesDe(dataPagamento.slice(0,7))}.`; };   /* ---------- cópia dos dados ---------- */
 const bkData=()=>JSON.stringify({app:"minhas-financas",v:1,data:hojeStr(),config,lanc:lanc.map(({id,...l})=>l)});
 $("bkOut").onclick=async()=>{ const txt=bkData(); let ok=false;
   if(store.mode==="local"||store.mode==="sb"){ try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([txt],{type:"application/json"})); a.download="minhas-financas-"+hojeStr()+".json"; document.body.appendChild(a); a.click(); a.remove(); ok=true; $("bkMsg").textContent="Cópia salva na pasta Downloads."; }catch(e){} }
