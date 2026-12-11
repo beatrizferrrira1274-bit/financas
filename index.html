@@ -1001,9 +1001,11 @@ function render(){
   const fq=f=>((config.fixQuem||{})[mes]||{})[f.id]||f.quem||"Eu";
   const fp=f=>((config.fixPagos||{})[mes]||{})[f.id];
 
-  $("fixList").innerHTML=config.fixas.map(f=>{
+    const puladas=((config.fixPuladas||{})[mes]||[]);
+  $("fixList").innerHTML=config.fixas.filter(f=>!puladas.includes(f.id)).map(f=>{
     const quem=fq(f), key="fixa-"+f.id+"-"+mes, paidMe=lanc.find(l=>l.key===key), paidOther=fp(f);
     const paid=quem==="Eu"?paidMe:paidOther;
+    const skipBtn=paid?"":` <button type="button" class="link" style="font-size:.78rem;padding:0 4px" data-skipfix="${f.id}">não vou pagar este mês</button>`;
     let st;
     if(quem==="Eu"){ const ult=f.ultForma||(f.formas||["Pix"])[0], ultC=f.ultConta||"99pop";
       st=paidMe?`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="pill ok">Paga · ${esc(paidMe.forma)}${paidMe.conta?" · "+esc(nomeConta(paidMe.conta)):""}</span><button type="button" class="link" style="font-size:.78rem" data-unpay="${f.id}">desfazer</button></div>`
@@ -1015,14 +1017,16 @@ function render(){
     const shown=paid?(paid.valor||0):f.valor;
     const val=f.variavel&&!paid?`<input class="num" id="fx-${f.id}" inputmode="decimal" value="${fmtIn(f.valor)}" placeholder="valor deste mês" style="max-width:140px;padding:6px 8px" aria-label="Valor deste mês">`:`<div class="num">${shown?brl(shown):"—"}</div>`;
     const qsel=`<select data-quem="${f.id}" style="width:auto;padding:3px 6px;font-size:.78rem" aria-label="Quem paga neste mês"${paid?" disabled":""}>${QUEM.map(q=>`<option${q===quem?" selected":""}>${q==="Eu"?"Eu pago":q+" paga"}</option>`).join("")}</select>`;
-    return `<div class="item" style="grid-template-columns:auto 1fr auto;row-gap:8px"><div class="d num">${f.dia?"dia "+f.dia:"no mês"}</div><div class="t"><div>${esc(f.nome)} <button type="button" class="link" style="font-size:.78rem;padding:0 4px" data-stopfix="${f.id}">parar</button></div>
+    return `<div class="item" style="grid-template-columns:auto 1fr auto;row-gap:8px"><div class="d num">${f.dia?"dia "+f.dia:"no mês"}</div><div class="t"><div>${esc(f.nome)} <button type="button" class="link" style="font-size:.78rem;padding:0 4px" data-stopfix="${f.id}">parar</button>${skipBtn}</div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0">${qsel}${f.variavel&&!paid?`<span>${f.id==="mae"?"entre R$ 200 e R$ 300":"valor muda"}</span>`:""}</div>${val}</div>${st}</div>`;
-  }).join("");
+  }).join("")+(puladas.length?`<div class="muted" style="font-size:.85rem;padding:8px 2px">Não vai pagar neste mês: ${puladas.map(id=>{ const ff=config.fixas.find(x=>x.id===id); return ff?`${esc(ff.nome)} <button type="button" class="link" data-unskip="${id}">voltar</button>` :""; }).filter(Boolean).join(" · ")}</div>` :"");
   const fxVal=f=>{ const inp=$("fx-"+f.id); return inp?(parse(inp.value)||f.valor):f.valor; };
   const needVal=f=>{ const inp=$("fx-"+f.id); if(inp){ inp.placeholder="digite o valor"; inp.focus(); } };
   document.querySelectorAll("[data-quem]").forEach(sel=>sel.onchange=async()=>{ const id=sel.dataset.quem, q=QUEM[sel.selectedIndex];
     config.fixQuem=config.fixQuem||{}; config.fixQuem[mes]={...(config.fixQuem[mes]||{}),[id]:q}; saved=true; render(); await store.saveConfig(); });
   document.querySelectorAll("[data-stopfix]").forEach(b=>b.onclick=async()=>{ config.fixas=config.fixas.filter(f=>f.id!==b.dataset.stopfix); config.fixasOff=[...(config.fixasOff||[]),b.dataset.stopfix]; saved=true; render(); await store.saveConfig(); });
+  document.querySelectorAll("[data-skipfix]").forEach(b=>b.onclick=async()=>{ config.fixPuladas=config.fixPuladas||{}; if(!(config.fixPuladas[mes]||[]).includes(b.dataset.skipfix)) config.fixPuladas[mes]=[...(config.fixPuladas[mes]||[]),b.dataset.skipfix]; saved=true; render(); await store.saveConfig(); });
+  document.querySelectorAll("[data-unskip]").forEach(b=>b.onclick=async()=>{ const o={...(config.fixPuladas||{})}; o[mes]=(o[mes]||[]).filter(x=>x!==b.dataset.unskip); config.fixPuladas=o; saved=true; render(); await store.saveConfig(); });
   document.querySelectorAll("[data-fxf]").forEach(sel=>sel.onchange=()=>{ const c=$("fxC-"+sel.dataset.fxf); if(c) c.hidden=sel.value==="Dinheiro"; });
   document.querySelectorAll("[data-pay]").forEach(b=>b.onclick=async()=>{
     const f=config.fixas.find(x=>x.id===b.dataset.pay), valor=fxVal(f); if(!valor){ needVal(f); return; }
